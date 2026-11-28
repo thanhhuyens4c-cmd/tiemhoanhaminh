@@ -1,6 +1,6 @@
 {
   "functions": {
-    "api/fb-autopost.js": { "maxDuration": 60 }
+    "api/fb-autopost.js": { "maxDuration": 120 }
   },
   "crons": [
     { "path": "/api/fb-autopost", "schedule": "0 4 * * *" }

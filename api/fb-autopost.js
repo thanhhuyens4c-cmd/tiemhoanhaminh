@@ -127,7 +127,20 @@ async function fetchImageBase64(url) {
 async function writeCaption(product) {
   const model = env("GEMINI_MODEL", "gemini-3.8-flash");
   const img = await fetchImageBase64(product.image_url);
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  // Gemini hay báo 503/429 khi quá tải: thử lại tối đa 5 lần, mỗi lần cách 8 giây.
+  let r;
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    r = await callGemini(model, img, product);
+    if (![429, 500, 503].includes(r.status) || attempt === 5) break;
+    await new Promise((ok) => setTimeout(ok, 8000));
+  }
+  const json = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Gemini ${r.status}: ${JSON.stringify(json.error || json)}`);
+  return finishCaption(json, product);
+}
+
+function callGemini(model, img, product) {
+  return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": env("GEMINI_API_KEY") },
     body: JSON.stringify({
@@ -140,9 +153,9 @@ async function writeCaption(product) {
       generationConfig: { temperature: 0.9, maxOutputTokens: 2048 },
     }),
   });
-  const json = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`Gemini ${r.status}: ${JSON.stringify(json.error || json)}`);
+}
 
+function finishCaption(json, product) {
   const text = (json.candidates?.[0]?.content?.parts || [])
     .map((p) => p.text || "")
     .join("")
