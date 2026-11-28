@@ -42,7 +42,7 @@
       ],
       "parameters": {
         "mode": "raw",
-        "jsonOutput": "{\n  \"SUPABASE_URL\": \"https://nkugwprxqdiarrivhubr.supabase.co\",\n  \"SUPABASE_SERVICE_ROLE_KEY\": \"DÁN_SERVICE_ROLE_KEY_VÀO_ĐÂY\",\n  \"GEMINI_API_KEY\": \"DÁN_GEMINI_KEY_VÀO_ĐÂY\",\n  \"GEMINI_MODEL\": \"gemini-2.5-flash\",\n  \"FB_PAGE_ID\": \"DÁN_PAGE_ID_VÀO_ĐÂY\",\n  \"FB_PAGE_TOKEN\": \"DÁN_PAGE_TOKEN_VÀO_ĐÂY\",\n  \"FB_GRAPH_VERSION\": \"v23.0\",\n  \"SITE_URL\": \"https://tiemhoanhaminh.vercel.app\",\n  \"DRY_RUN\": true,\n  \"FORCE_PRODUCT_ID\": \"\"\n}",
+        "jsonOutput": "{\n  \"SUPABASE_URL\": \"https://nkugwprxqdiarrivhubr.supabase.co\",\n  \"SUPABASE_SERVICE_ROLE_KEY\": \"DÁN_SERVICE_ROLE_KEY_VÀO_ĐÂY\",\n  \"GEMINI_API_KEY\": \"DÁN_GEMINI_KEY_VÀO_ĐÂY\",\n  \"GEMINI_MODEL\": \"gemini-2.5-flash\",\n  \"FB_PAGE_ID\": \"DÁN_PAGE_ID_VÀO_ĐÂY\",\n  \"FB_PAGE_TOKEN\": \"DÁN_PAGE_TOKEN_VÀO_ĐÂY\",\n  \"FB_GRAPH_VERSION\": \"v27.0\",\n  \"SITE_URL\": \"https://tiemhoanhaminh.vercel.app\",\n  \"DRY_RUN\": true,\n  \"FORCE_PRODUCT_ID\": \"\"\n}",
         "options": {}
       }
     },
