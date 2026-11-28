@@ -60,7 +60,7 @@ Vercel → project → **Settings → Environment Variables**, thêm (môi trư�
 | `GEMINI_API_KEY` | key ở Bước 2 |
 | `FB_PAGE_ID` | id Page ở Bước 4 |
 | `FB_PAGE_TOKEN` | Page token ở Bước 4 |
-| `GEMINI_MODEL` *(tuỳ chọn)* | mặc định `gemini-2.5-flash` |
+| `GEMINI_MODEL` *(tuỳ chọn)* | mặc định `gemini-3.8-flash` |
 
 Sau khi thêm biến, vào **Deployments → Redeploy** để bản đang chạy nhận biến mới.
 
