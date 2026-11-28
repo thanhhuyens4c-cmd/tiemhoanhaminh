@@ -15,7 +15,7 @@
 //   FB_PAGE_ID                  id của Facebook Page
 //   FB_PAGE_TOKEN               Page Access Token dài hạn, có quyền pages_manage_posts
 // Tuỳ chọn:
-//   GEMINI_MODEL      mặc định "gemini-2.5-flash"
+//   GEMINI_MODEL      mặc định "gemini-3.8-flash"
 //   FB_GRAPH_VERSION  mặc định "v23.0"
 //
 // Gọi tay để thử (thay <CRON_SECRET>):
@@ -125,7 +125,7 @@ async function fetchImageBase64(url) {
 }
 
 async function writeCaption(product) {
-  const model = env("GEMINI_MODEL", "gemini-2.5-flash");
+  const model = env("GEMINI_MODEL", "gemini-3.8-flash");
   const img = await fetchImageBase64(product.image_url);
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
