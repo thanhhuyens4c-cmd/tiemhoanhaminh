@@ -1,0 +1,111 @@
+{
+  "name": "Blog – kiểm tra kết nối Gemini",
+  "nodes": [
+    {
+      "id": "chk-1",
+      "name": "Chạy",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "chk-2",
+      "name": "Danh sách thử",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const models = ['gemini-3.8-flash','gemini-3.7-flash','gemini-3.6-flash','gemini-3.5-flash','gemini-flash-latest','gemini-flash-lite-latest','gemini-3.5-flash-lite','gemini-3.1-flash-lite'];\nconst out = [];\nfor (const m of models) {\n  out.push({ json: { model: m, mode: 'json', body: { contents: [{ role: 'user', parts: [{ text: 'Hoa hướng dương có ý nghĩa gì? 1 câu.' }] }], generationConfig: { responseMimeType: 'application/json', responseJsonSchema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] } } } } });\n  out.push({ json: { model: m, mode: 'search', body: { contents: [{ role: 'user', parts: [{ text: 'Tìm 2 bài blog tiếng Việt về ý nghĩa hoa hướng dương trên website bán hoa, ghi URL.' }] }], tools: [{ google_search: {} }] } } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "chk-3",
+      "name": "Gọi Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $json.model + ':generateContent' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "0WryDaADfvwF7d03",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "chk-4",
+      "name": "Rút gọn",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const req = $('Danh sách thử').all();\nconst lines = $input.all().map((it, i) => {\n  const r = it.json, q = req[i].json;\n  if (r.error) return `${q.model} ${q.mode}: LỖI ${String(r.error.description || r.error.message).slice(0, 90)}`;\n  const c = (r.candidates || [])[0] || {};\n  const txt = ((c.content || {}).parts || []).filter(p => !p.thought).map(p => p.text || '').join('').replace(/\\s+/g, ' ');\n  const ch = ((c.groundingMetadata || {}).groundingChunks || []).map(x => (x.web || {}).title).join(', ');\n  return `${q.model} ${q.mode}: OK ${c.finishReason} | ${txt.slice(0, 120)} ${ch ? '| nguồn: ' + ch : ''}`;\n});\nreturn [{ json: { PROBE: lines } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Chạy": {
+      "main": [
+        [
+          {
+            "node": "Danh sách thử",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Danh sách thử": {
+      "main": [
+        [
+          {
+            "node": "Gọi Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gọi Gemini": {
+      "main": [
+        [
+          {
+            "node": "Rút gọn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "id": "hnmBlogCheck0001"
+}

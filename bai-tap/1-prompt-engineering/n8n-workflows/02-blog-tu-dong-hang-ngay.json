@@ -1,0 +1,704 @@
+{
+  "name": "Blog tự động – 7h viết & đăng 2 bài, 22h báo cáo truy cập",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "hnm-daily-01",
+      "name": "7h sáng mỗi ngày",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        128
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "hnm-daily-02",
+      "name": "Chạy thử viết & đăng ngay",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://nkugwprxqdiarrivhubr.supabase.co/rest/v1/blogs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,title:data->>title"
+            },
+            {
+              "name": "order",
+              "value": "sort_order.asc"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "sb_publishable_NJgA_RPQovMXZp1H7dLvdA_zZonsPdF"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "hnm-daily-03",
+      "name": "Lấy bài đã có",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        208
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Danh sách website bán hoa dùng làm nguồn tham khảo. Muốn thêm website: thêm một dòng\n// với link sitemap chỉ chứa bài viết (thường là /post-sitemap.xml với web WordPress)\n// và \"include\" là mẫu đường dẫn của bài blog (để trống nếu sitemap chỉ có bài viết).\nconst SOURCES = [\n  { site: 'hoatuoi360.vn',   sitemap: 'https://hoatuoi360.vn/post-sitemap.xml',   include: '' },\n  { site: 'hoatuoimymy.com', sitemap: 'https://hoatuoimymy.com/post-sitemap.xml', include: '' },\n  { site: 'dalatflower.vn',  sitemap: 'https://dalatflower.vn/post-sitemap.xml',  include: '' }\n];\nreturn SOURCES.map(s => ({ json: s }));\n"
+      },
+      "id": "hnm-daily-04",
+      "name": "Nguồn bài tham khảo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.sitemap }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "xml"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "hnm-daily-05",
+      "name": "Tải sitemap",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        656,
+        208
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gom danh sách bài viết thật từ sitemap các website bán hoa, rồi nhờ Gemini chọn 2 chủ đề mới\n// và chọn bài tham khảo THEO SỐ THỨ TỰ trong danh sách (không tự viết link, nên không thể bịa link).\nconst sources = $('Nguồn bài tham khảo').all().map(i => i.json);\nconst posts = $('Lấy bài đã có').all().map(i => i.json).filter(p => p && p.id);\nconst existing = posts.length ? posts.map(p => `- ${p.title || p.id}`).join('\\n') : '(chưa có bài nào)';\n\nconst candidates = [];\nconst loaded = [];\n$input.all().forEach((item, i) => {\n  const src = sources[i];\n  const xml = typeof item.json.xml === 'string' ? item.json.xml : '';\n  const include = src.include ? new RegExp(src.include, 'i') : null;\n  const rows = [...xml.matchAll(/<url>([\\s\\S]*?)<\\/url>/gi)].map(m => ({\n    url: ((m[1].match(/<loc>\\s*([^<\\s]+)\\s*<\\/loc>/i) || [])[1] || '').replace(/&amp;/g, '&'),\n    lastmod: (m[1].match(/<lastmod>\\s*([^<\\s]+)\\s*<\\/lastmod>/i) || [])[1] || ''\n  })).filter(r => r.url && (!include || include.test(r.url)));\n  // Lấy 80 bài mới nhất + 40 bài ngẫu nhiên để có cả chủ đề thời vụ lẫn chủ đề lâu dài.\n  rows.sort((a, b) => b.lastmod.localeCompare(a.lastmod));\n  const recent = rows.slice(0, 80);\n  const rest = rows.slice(80).sort(() => Math.random() - 0.5).slice(0, 40);\n  [...recent, ...rest].forEach(r => {\n    const slug = decodeURIComponent(r.url.replace(/[?#].*$/, '').replace(/\\/+$/, '').split('/').pop() || '')\n      .replace(/\\.(html?|aspx|php)$/i, '').replace(/[-_]+/g, ' ');\n    candidates.push({ id: candidates.length + 1, site: src.site, url: r.url, slug });\n  });\n  loaded.push(`${src.site}: ${rows.length} bài${item.json.error ? ' (lỗi tải sitemap)' : ''}`);\n});\n\nconst today = new Date().toLocaleDateString('vi-VN', {\n  timeZone: 'Asia/Ho_Chi_Minh', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric'\n});\n\nconst system = 'Bạn là chuyên viên nội dung SEO cho Hoa Nhà Mình, tiệm hoa tươi tại Việt Nam. Bạn chọn chủ đề blog mà khách hàng người Việt đang hoặc sắp tìm trên Google, và chọn bài tham khảo phù hợp từ danh sách được cung cấp.';\nconst user = `Hôm nay là ${today}.\n\nCác bài đã có trên blog của tiệm:\n${existing}\n\nDanh sách bài viết trên các website bán hoa khác (số | website | nội dung đường dẫn):\n${candidates.map(c => `${c.id} | ${c.site} | ${c.slug}`).join('\\n')}\n\nViệc cần làm:\n1. Chọn 2 chủ đề blog mới về hoa, khác nhau, không trùng hoặc gần trùng các bài đã có. Ưu tiên: dịp lễ, ngày kỷ niệm trong 2–4 tuần tới (theo lịch Việt Nam), ý nghĩa một loài hoa, cách chọn hoa theo dịp, cách giữ hoa tươi lâu.\n2. Với mỗi chủ đề, chọn 2–4 bài trong danh sách nói ĐÚNG chủ đề đó (dựa vào nội dung đường dẫn), ưu tiên các website khác nhau. Ghi số thứ tự vào source_ids. Không chọn bài quảng cáo sản phẩm hay giới thiệu cửa hàng.\n3. Chỉ chọn chủ đề có ít nhất 2 bài phù hợp trong danh sách.`;\n\nconst schema = {\n  type: 'object',\n  properties: {\n    topics: {\n      type: 'array',\n      items: {\n        type: 'object',\n        properties: {\n          keyword: { type: 'string', description: 'Từ khóa chính tiếng Việt, 3–7 từ, đúng cách người dùng gõ trên Google' },\n          category: { type: 'string', enum: ['Hoa & Cảm xúc', 'Ý nghĩa loài hoa', 'Cẩm nang chăm hoa', 'Câu chuyện Hoa Nhà Mình'] },\n          image_keyword_en: { type: 'string', description: 'English keyword to search real photos, 2-4 words' },\n          reason: { type: 'string', description: '1 câu: vì sao nên viết chủ đề này lúc này' },\n          source_ids: { type: 'array', items: { type: 'integer' } }\n        },\n        required: ['keyword', 'category', 'image_keyword_en', 'reason', 'source_ids']\n      }\n    }\n  },\n  required: ['topics']\n};\n\nconst model = 'gemini-3.5-flash';\nconst body = {\n  systemInstruction: { parts: [{ text: system }] },\n  contents: [{ role: 'user', parts: [{ text: user }] }],\n  generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens: 16000, temperature: 0.8 }\n};\n\nreturn [{ json: { model, body, candidates, loaded } }];\n"
+      },
+      "id": "hnm-daily-06",
+      "name": "Chuẩn bị đề xuất chủ đề",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $json.model + ':generateContent' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "hnm-daily-07",
+      "name": "Gemini đề xuất chủ đề",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1104,
+        208
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "0WryDaADfvwF7d03",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Đọc 2 chủ đề Gemini đề xuất và đổi số thứ tự bài tham khảo thành link thật lấy từ sitemap.\n// Lỗi ở bước này không làm dừng workflow: chuyển thành mục \"failReason\" để vẫn có email báo cáo.\nconst fail = reason => [{ json: { keyword: '(không đề xuất được chủ đề)', urls: [], failReason: reason } }];\nconst { candidates, loaded } = $('Chuẩn bị đề xuất chủ đề').first().json;\nconst res = $input.first().json;\n\nif (!candidates.length) return fail('Không đọc được sitemap của website nguồn nào: ' + loaded.join('; '));\nif (res.error) return fail('Lỗi gọi Gemini khi đề xuất chủ đề: ' + String(res.error.description || res.error.message || JSON.stringify(res.error)).slice(0, 300));\nif (res.promptFeedback && res.promptFeedback.blockReason) return fail('Gemini chặn yêu cầu: ' + res.promptFeedback.blockReason);\n\nconst cand = (res.candidates || [])[0] || {};\nif (cand.finishReason === 'MAX_TOKENS') return fail('Gemini hết giới hạn token trước khi trả lời xong (dùng nhiều token để suy nghĩ). Chạy lại sẽ thường được.');\nconst text = ((cand.content || {}).parts || []).filter(p => !p.thought && p.text).map(p => p.text).join('');\nlet data;\ntry { data = JSON.parse(text.replace(/^```(?:json)?\\s*|\\s*```$/g, '')); }\ncatch (e) { return fail('Chủ đề đề xuất không đúng định dạng JSON: ' + text.slice(0, 200)); }\n\nconst byId = Object.fromEntries(candidates.map(c => [c.id, c]));\nconst CATS = ['Hoa & Cảm xúc', 'Ý nghĩa loài hoa', 'Cẩm nang chăm hoa', 'Câu chuyện Hoa Nhà Mình'];\nconst topics = (data.topics || []).map(t => {\n  const picked = [...new Set(t.source_ids || [])].map(id => byId[id]).filter(Boolean);\n  // Ưu tiên website khác nhau; mỗi website tối đa 2 bài.\n  const perSite = {};\n  const urls = picked\n    .sort((a, b) => picked.filter(x => x.site === a.site).length - picked.filter(x => x.site === b.site).length)\n    .filter(c => (perSite[c.site] = (perSite[c.site] || 0) + 1) <= 2)\n    .map(c => c.url);\n  return {\n    keyword: String(t.keyword || '').trim(),\n    category: CATS.includes(t.category) ? t.category : 'Ý nghĩa loài hoa',\n    imageKeyword: String(t.image_keyword_en || '').trim(),\n    reason: String(t.reason || '').trim(),\n    urls: urls.slice(0, 4)\n  };\n}).filter(t => t.keyword && t.urls.length >= 2).slice(0, 2);\n\nif (!topics.length) return fail('Gemini không tìm được chủ đề có đủ 2 bài tham khảo phù hợp. Nguồn đã đọc: ' + loaded.join('; '));\nreturn topics.map(t => ({ json: t }));\n"
+      },
+      "id": "hnm-daily-08",
+      "name": "Lọc chủ đề",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "hnmBlogCoreWf001",
+          "mode": "list",
+          "cachedResultName": "Blog – lõi viết bài từ nguồn (workflow con)"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "hnm-daily-09",
+      "name": "Viết bài",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1536,
+        208
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Quyết định bài nào được tự đăng. Chỉ đăng khi: đủ nguồn, trùng chữ với nguồn ≤ 5%, từ 700 từ trở lên.\nconst SITE = 'https://tiemhoanhaminh.vercel.app';\nconst existingIds = new Set($('Lấy bài đã có').all().map(i => i.json.id).filter(Boolean));\nconst topics = $('Lọc chủ đề').all().map(i => i.json);\n\nconst errText = e => typeof e === 'string' ? e : (e && (e.message || e.description)) || JSON.stringify(e);\n\nconst results = $input.all().map((item, idx) => {\n  const r = item.json;\n  const t = topics[idx] || {};\n  const base = { keyword: t.keyword, reason: t.reason || '', sources: t.urls || [] };\n  if (t.failReason) return { ...base, status: 'error', note: t.failReason };\n  if (r.error) return { ...base, status: 'error', note: errText(r.error) };\n  if (!r.ok) return { ...base, status: 'skipped', note: r.reason || 'Nguồn không đủ thông tin.' };\n\n  const info = {\n    title: r.post.title, metaDescription: r.post.metaDescription, image: r.post.image,\n    copyRate: r.copyRate, wordCount: r.wordCount, warnings: r.warnings || []\n  };\n  if (r.copyRate > 0.05) return { ...base, ...info, status: 'skipped', note: `Trùng chữ với nguồn ${(r.copyRate * 100).toFixed(1)}%, vượt mức 5% nên không tự đăng.` };\n  if (r.wordCount < 700) return { ...base, ...info, status: 'skipped', note: `Bài chỉ có ${r.wordCount} từ, dưới mức 700 nên không tự đăng.` };\n\n  let id = r.row.id;\n  for (let n = 2; existingIds.has(id); n++) id = `${r.row.id}-${n}`;\n  existingIds.add(id);\n  const row = { ...r.row, id, data: { ...r.row.data, id } };\n  return { ...base, ...info, status: 'publish', row, url: `${SITE}/bai-viet.html?id=${encodeURIComponent(id)}` };\n});\n\nreturn [{ json: { results, rows: results.filter(r => r.status === 'publish').map(r => r.row) } }];\n"
+      },
+      "id": "hnm-daily-10",
+      "name": "Quyết định đăng",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://nkugwprxqdiarrivhubr.supabase.co/rest/v1/blogs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "sb_publishable_NJgA_RPQovMXZp1H7dLvdA_zZonsPdF"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.rows) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "hnm-daily-11",
+      "name": "Đăng lên Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1984,
+        208
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Soạn email báo cáo buổi sáng: chủ đề nào, đã đăng chưa, chỉ số SEO, nguồn tham khảo.\nconst decided = $('Quyết định đăng').first().json;\nconst save = $input.first().json;\nconst saveFailed = decided.rows.length > 0 && !!save.error;\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst today = new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });\n\nconst results = decided.results.map(r => {\n  if (r.status !== 'publish') return r;\n  if (!saveFailed) return { ...r, status: 'published' };\n  const msg = typeof save.error === 'string' ? save.error : (save.error.message || JSON.stringify(save.error));\n  return { ...r, status: 'error', note: 'Lưu vào Supabase thất bại: ' + msg };\n});\nconst published = results.filter(r => r.status === 'published');\n\nconst label = { published: '✅ Đã đăng', skipped: '⏸ Không đăng', error: '❌ Lỗi' };\nconst block = r => `\n<div style=\"border:1px solid #E5DDCE;border-radius:10px;padding:14px;margin:12px 0\">\n  <p style=\"margin:0 0 6px\"><strong>${label[r.status] || r.status}</strong> · Từ khóa: <strong>${esc(r.keyword)}</strong></p>\n  ${r.reason ? `<p style=\"margin:0 0 6px;color:#666\">Lý do chọn: ${esc(r.reason)}</p>` : ''}\n  ${r.title ? `<p style=\"margin:0 0 6px\">Tiêu đề: ${r.url ? `<a href=\"${r.url}\">${esc(r.title)}</a>` : esc(r.title)}</p>` : ''}\n  ${r.image && r.status === 'published' ? `<img src=\"${esc(r.image)}\" alt=\"\" style=\"max-width:320px;border-radius:8px\">` : ''}\n  ${r.metaDescription ? `<p style=\"margin:6px 0;color:#666\">Meta: ${esc(r.metaDescription)}</p>` : ''}\n  ${r.wordCount ? `<p style=\"margin:0 0 6px\">${r.wordCount} từ · trùng chữ với nguồn ${(r.copyRate * 100).toFixed(1)}%</p>` : ''}\n  ${r.note ? `<p style=\"margin:0 0 6px;color:#B3261E\">${esc(r.note)}</p>` : ''}\n  ${r.warnings && r.warnings.length ? `<p style=\"margin:0\">Lưu ý SEO:</p><ul>${r.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}\n  ${r.sources.length ? `<p style=\"margin:6px 0 0;color:#666\">Nguồn tham khảo:</p><ul style=\"color:#666\">${r.sources.map(u => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}\n</div>`;\n\nconst html = `<div style=\"font-family:Arial,sans-serif;font-size:14px;color:#211A18;max-width:640px\">\n<h2 style=\"color:#D95A82\">Blog Hoa Nhà Mình – báo cáo sáng ${today}</h2>\n<p>Đã đăng <strong>${published.length}/${results.length}</strong> bài.</p>\n${results.map(block).join('')}\n<p style=\"color:#857B76;font-size:12px\">Bài tự đăng khi đủ nguồn, trùng chữ với nguồn không quá 5% và dài từ 700 từ. Muốn gỡ bài, xóa trong trang admin.</p>\n</div>`;\n\nreturn [{ json: { subject: `[Blog] ${today}: đã đăng ${published.length}/${results.length} bài`, html } }];\n"
+      },
+      "id": "hnm-daily-12",
+      "name": "Soạn báo cáo sáng",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2208,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "EMAIL_NHAN_BAO_CAO@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "hnm-daily-13",
+      "name": "Gửi báo cáo sáng",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2416,
+        208
+      ],
+      "webhookId": "a709b3bf-2cd5-45d4-ba01-9e99028d5ea9",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "XwZzOjjstTf1ksru",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 22 * * *"
+            }
+          ]
+        }
+      },
+      "id": "hnm-daily-14",
+      "name": "22h mỗi ngày",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        16,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ga4-id",
+              "name": "ga4PropertyId",
+              "value": "ĐIỀN_SỐ_PROPERTY_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "hnm-daily-15",
+      "name": "Cấu hình GA4",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://analyticsdata.googleapis.com/v1beta/properties/' + $('Cấu hình GA4').first().json.ga4PropertyId + ':runReport' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\":[{\"startDate\":\"yesterday\",\"endDate\":\"today\"}],\"dimensions\":[{\"name\":\"date\"}],\"metrics\":[{\"name\":\"activeUsers\"},{\"name\":\"newUsers\"},{\"name\":\"sessions\"},{\"name\":\"screenPageViews\"}]}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "hnm-daily-16",
+      "name": "GA4: tổng quan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        528
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://analyticsdata.googleapis.com/v1beta/properties/' + $('Cấu hình GA4').first().json.ga4PropertyId + ':runReport' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\":[{\"startDate\":\"today\",\"endDate\":\"today\"}],\"dimensions\":[{\"name\":\"pagePathPlusQueryString\"},{\"name\":\"pageTitle\"}],\"metrics\":[{\"name\":\"screenPageViews\"},{\"name\":\"activeUsers\"}],\"orderBys\":[{\"metric\":{\"metricName\":\"screenPageViews\"},\"desc\":true}],\"limit\":50}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "hnm-daily-17",
+      "name": "GA4: trang xem nhiều",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        656,
+        528
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://analyticsdata.googleapis.com/v1beta/properties/' + $('Cấu hình GA4').first().json.ga4PropertyId + ':runReport' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\":[{\"startDate\":\"today\",\"endDate\":\"today\"}],\"dimensions\":[{\"name\":\"sessionDefaultChannelGroup\"}],\"metrics\":[{\"name\":\"sessions\"}],\"orderBys\":[{\"metric\":{\"metricName\":\"sessions\"},\"desc\":true}]}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "hnm-daily-18",
+      "name": "GA4: nguồn truy cập",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        528
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://nkugwprxqdiarrivhubr.supabase.co/rest/v1/blogs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,title:data->>title"
+            },
+            {
+              "name": "data->>date",
+              "value": "={{ 'eq.' + $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy') }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "sb_publishable_NJgA_RPQovMXZp1H7dLvdA_zZonsPdF"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "hnm-daily-19",
+      "name": "Bài đăng hôm nay",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1104,
+        528
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Soạn email báo cáo cuối ngày từ Google Analytics 4: lượt truy cập, nguồn truy cập, trang xem nhiều,\n// và lượt xem của các bài đăng hôm nay.\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst today = new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });\nconst errText = e => typeof e === 'string' ? e : (e && (e.message || e.description)) || JSON.stringify(e);\n\nconst overview = $('GA4: tổng quan').first().json;\nconst pages = $('GA4: trang xem nhiều').first().json;\nconst channels = $('GA4: nguồn truy cập').first().json;\nconst todayPosts = $('Bài đăng hôm nay').all().map(i => i.json).filter(p => p && p.id);\n\nconst errors = [overview, pages, channels].filter(r => r.error).map(r => errText(r.error));\nconst num = (row, i) => Number(((row || {}).metricValues || [])[i]?.value || 0);\nconst fmt = n => n.toLocaleString('vi-VN');\n\n// Tổng quan: dimension \"date\" → hàng hôm nay và hôm qua.\nconst ymd = d => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).replace(/-/g, '');\nconst now = new Date();\nconst rowsByDate = Object.fromEntries((overview.rows || []).map(r => [r.dimensionValues[0].value, r]));\nconst tRow = rowsByDate[ymd(now)];\nconst yRow = rowsByDate[ymd(new Date(now.getTime() - 86400000))];\nconst metric = (label, i) => {\n  const t = num(tRow, i), y = num(yRow, i);\n  const diff = y ? Math.round((t - y) / y * 100) : null;\n  return `<tr><td style=\"padding:6px 12px\">${label}</td><td style=\"padding:6px 12px;text-align:right\"><strong>${fmt(t)}</strong></td><td style=\"padding:6px 12px;text-align:right;color:#857B76\">${fmt(y)}${diff === null ? '' : ` (${diff >= 0 ? '+' : ''}${diff}%)`}</td></tr>`;\n};\n\nconst pageRows = (pages.rows || []).map(r => ({\n  path: r.dimensionValues[0].value, title: r.dimensionValues[1].value, views: num(r, 0), users: num(r, 1)\n}));\nconst channelRows = (channels.rows || []).map(r => ({ name: r.dimensionValues[0].value, sessions: num(r, 0) }));\n\nconst postRows = todayPosts.map(p => {\n  const hits = pageRows.filter(r => r.path.includes(`id=${encodeURIComponent(p.id)}`) || r.path.includes(`id=${p.id}`));\n  return { title: p.title || p.id, id: p.id, views: hits.reduce((s, r) => s + r.views, 0) };\n});\n\nconst html = `<div style=\"font-family:Arial,sans-serif;font-size:14px;color:#211A18;max-width:640px\">\n<h2 style=\"color:#D95A82\">Hoa Nhà Mình – lượt truy cập ngày ${today}</h2>\n${errors.length ? `<p style=\"color:#B3261E\">Không đọc đủ dữ liệu Google Analytics: ${esc(errors.join(' | '))}</p>` : ''}\n<table style=\"border-collapse:collapse;border:1px solid #E5DDCE\">\n<tr style=\"background:#FAF7E9\"><th style=\"padding:6px 12px;text-align:left\"></th><th style=\"padding:6px 12px\">Hôm nay</th><th style=\"padding:6px 12px\">Hôm qua</th></tr>\n${metric('Người truy cập', 0)}${metric('Người mới', 1)}${metric('Phiên truy cập', 2)}${metric('Lượt xem trang', 3)}\n</table>\n\n<h3>Bài đăng hôm nay</h3>\n${postRows.length ? `<ul>${postRows.map(p => `<li><a href=\"https://tiemhoanhaminh.vercel.app/bai-viet.html?id=${encodeURIComponent(p.id)}\">${esc(p.title)}</a>: ${fmt(p.views)} lượt xem</li>`).join('')}</ul>` : '<p>Hôm nay chưa có bài mới.</p>'}\n\n<h3>Nguồn truy cập</h3>\n${channelRows.length ? `<ul>${channelRows.map(c => `<li>${esc(c.name)}: ${fmt(c.sessions)} phiên</li>`).join('')}</ul>` : '<p>Chưa có dữ liệu.</p>'}\n\n<h3>Trang xem nhiều nhất</h3>\n${pageRows.length ? `<ol>${pageRows.slice(0, 10).map(r => `<li>${esc(r.title || r.path)} – ${fmt(r.views)} lượt xem, ${fmt(r.users)} người</li>`).join('')}</ol>` : '<p>Chưa có dữ liệu.</p>'}\n\n<p style=\"color:#857B76;font-size:12px\">Số liệu lấy từ Google Analytics 4 lúc gửi email. GA4 có thể trễ vài giờ nên số của hôm nay có thể tăng thêm khi xem lại vào ngày mai.</p>\n</div>`;\n\nreturn [{ json: { subject: `[Website] ${today}: ${fmt(num(tRow, 0))} người truy cập`, html } }];\n"
+      },
+      "id": "hnm-daily-20",
+      "name": "Soạn báo cáo tối",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        528
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "sendTo": "EMAIL_NHAN_BAO_CAO@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "hnm-daily-21",
+      "name": "Gửi báo cáo tối",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1536,
+        528
+      ],
+      "webhookId": "58fbbf1c-240a-4d0c-8528-87738aface8b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "XwZzOjjstTf1ksru",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "7h sáng mỗi ngày": {
+      "main": [
+        [
+          {
+            "node": "Lấy bài đã có",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chạy thử viết & đăng ngay": {
+      "main": [
+        [
+          {
+            "node": "Lấy bài đã có",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lấy bài đã có": {
+      "main": [
+        [
+          {
+            "node": "Nguồn bài tham khảo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nguồn bài tham khảo": {
+      "main": [
+        [
+          {
+            "node": "Tải sitemap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tải sitemap": {
+      "main": [
+        [
+          {
+            "node": "Chuẩn bị đề xuất chủ đề",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chuẩn bị đề xuất chủ đề": {
+      "main": [
+        [
+          {
+            "node": "Gemini đề xuất chủ đề",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini đề xuất chủ đề": {
+      "main": [
+        [
+          {
+            "node": "Lọc chủ đề",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lọc chủ đề": {
+      "main": [
+        [
+          {
+            "node": "Viết bài",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Viết bài": {
+      "main": [
+        [
+          {
+            "node": "Quyết định đăng",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quyết định đăng": {
+      "main": [
+        [
+          {
+            "node": "Đăng lên Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đăng lên Supabase": {
+      "main": [
+        [
+          {
+            "node": "Soạn báo cáo sáng",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Soạn báo cáo sáng": {
+      "main": [
+        [
+          {
+            "node": "Gửi báo cáo sáng",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "22h mỗi ngày": {
+      "main": [
+        [
+          {
+            "node": "Cấu hình GA4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cấu hình GA4": {
+      "main": [
+        [
+          {
+            "node": "GA4: tổng quan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GA4: tổng quan": {
+      "main": [
+        [
+          {
+            "node": "GA4: trang xem nhiều",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GA4: trang xem nhiều": {
+      "main": [
+        [
+          {
+            "node": "GA4: nguồn truy cập",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GA4: nguồn truy cập": {
+      "main": [
+        [
+          {
+            "node": "Bài đăng hôm nay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bài đăng hôm nay": {
+      "main": [
+        [
+          {
+            "node": "Soạn báo cáo tối",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Soạn báo cáo tối": {
+      "main": [
+        [
+          {
+            "node": "Gửi báo cáo tối",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "callerPolicy": "workflowsFromSameOwner",
+    "binaryMode": "separate"
+  },
+  "id": "hnmBlogDaily0001"
+}
