@@ -10,7 +10,7 @@
 | Code website | [`/`](../) | Toàn bộ mã nguồn web tiệm hoa |
 | 1. AI Prompt Engineering | [`1-prompt-engineering/`](1-prompt-engineering/README.md) | Prompt xây website bằng Claude Code, prompt của các AI Agent n8n, 7 file workflow n8n (đã xoá key) |
 | 2. Bộ AI Skills | [`2-ai-skills/`](2-ai-skills/README.md) | 16 skill Claude Code (10 skill marketing + 6 skill riêng của tiệm) và tài liệu product marketing context |
-| 3. Báo cáo hệ sinh thái | [`3-bao-cao-he-sinh-thai/`](3-bao-cao-he-sinh-thai/README.md) | Dữ liệu báo cáo Looker Studio: Facebook, Website, TikTok... |
+| 3. Báo cáo hệ sinh thái | [`3-bao-cao-he-sinh-thai/`](3-bao-cao-he-sinh-thai/README.md) | Báo cáo Looker Studio dạng PDF, số liệu 7 trang báo cáo (Threads, Facebook, Instagram, TikTok, Website, so sánh, doanh thu) và 6 file CSV dữ liệu nguồn |
 
 ## Cấu trúc mã nguồn website
 
