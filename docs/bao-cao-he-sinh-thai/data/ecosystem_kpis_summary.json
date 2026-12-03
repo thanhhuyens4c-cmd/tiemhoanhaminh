@@ -1,0 +1,79 @@
+{
+  "du_an": "Hoa Nhà Mình",
+  "website": "https://tiemhoanhaminh.vercel.app",
+  "nguon": "Báo cáo Looker Studio 'Báo cáo Hoa Nhà Mình', chép ngày 2026-12-03",
+  "ky_mang_xa_hoi": { "tu": "2026-09-20", "den": "2026-11-20" },
+  "ky_doanh_thu": { "tu": "2026-09-01", "den": "2026-11-20" },
+  "kenh": {
+    "tiktok": {
+      "tai_khoan": "hoanhaminh.htl",
+      "luot_xem": 1072858,
+      "nguoi_xem": 712867,
+      "luot_thich": 115022,
+      "binh_luan": 634,
+      "chia_se": 17200,
+      "luot_xem_ho_so": 17195,
+      "follower_dau_ky": 5023,
+      "follower_cuoi_ky": 5915,
+      "follower_tang_rong": 892,
+      "tang_truong_follower_pct": 17.76,
+      "ty_trong_luot_xem_mxh_pct": 55.63
+    },
+    "instagram": {
+      "tai_khoan": "hoanhaminh.htl",
+      "luot_xem": 518536,
+      "tiep_can": 107518,
+      "luot_vao_trang_ca_nhan": 15090,
+      "tuong_tac": 6234,
+      "follower_tang": 669,
+      "so_bai": 80,
+      "bai_tot_nhat": { "tieu_de": "20/10 – Gửi ngàn yêu thương đến những người phụ nữ đặc biệt", "loai": "Carousel", "luot_xem": 43406 }
+    },
+    "threads": {
+      "tai_khoan": "hoanhaminh.htl",
+      "luot_xem": 326179,
+      "nguoi_xem": 124736,
+      "luot_xem_moi_ngay": 5261,
+      "tuong_tac": 2926,
+      "ty_le_tuong_tac_pct": 0.90,
+      "follower_dau_ky": 3682,
+      "follower_cuoi_ky": 4396,
+      "follower_tang_rong": 714,
+      "tang_truong_follower_pct": 19.39,
+      "phien_ve_website": 158
+    },
+    "facebook": {
+      "luot_xem": 40097,
+      "nguoi_xem": 9194,
+      "luot_truy_cap": 14548,
+      "tuong_tac": 825,
+      "click_lien_ket": 146,
+      "follower_dau_ky": 238,
+      "follower_cuoi_ky": 423,
+      "follower_tang_rong": 203,
+      "tang_truong_follower_pct": 71.03
+    },
+    "website_ga4": {
+      "ghi_chu": "Theo khoảng ngày mặc định của bộ chọn ngày GA4 lúc chép",
+      "nguoi_dung": 245,
+      "phien": 282,
+      "ty_le_tuong_tac_pct": 57.80,
+      "luot_xem": 590,
+      "luot_bam_zalo": 9,
+      "nguon_phien_cao_nhat": "l.threads.com / referral (147 phiên)"
+    }
+  },
+  "doanh_thu": {
+    "ghi_chu": "Số đơn và AOV là số ước tính",
+    "tong_doanh_thu_vnd": 377890000,
+    "hoa_tuoi_vnd": 274220000,
+    "hoa_lua_vnd": 103670000,
+    "so_don": 813,
+    "aov_vnd": 464809,
+    "don_moi_ngay": 10.04,
+    "aov_hoa_tuoi_vnd": 481088,
+    "aov_hoa_lua_vnd": 426626,
+    "doanh_thu_thang_10_trieu": 211.22,
+    "binh_quan_ngay_cao_nhat_vnd": 6810000
+  }
+}
