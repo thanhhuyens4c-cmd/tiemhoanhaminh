@@ -3,6 +3,7 @@
 - **Báo cáo gốc (Looker Studio / Data Studio):** https://datastudio.google.com/reporting/88f1a703-14c6-4354-aedc-f395992eb29b
 - **Kỳ báo cáo mạng xã hội:** 20/09 – 20/11/2026. **Kỳ doanh thu:** 01/09 – 20/11/2026.
 - **Kênh:** Threads, Facebook, Instagram, TikTok (tài khoản `hoanhaminh.htl`), Website (Google Analytics 4), Zalo (chốt đơn).
+- **Bản PDF có đầy đủ biểu đồ:** [bao-cao-hoa-nha-minh.pdf](bao-cao-hoa-nha-minh.pdf) (6 trang: Threads, Facebook, Instagram, TikTok, Website, So sánh 4 nền tảng).
 - Số liệu dưới đây được chép từ báo cáo ngày 03/12/2026. Dữ liệu thô dạng bảng nằm trong thư mục [`du-lieu/`](du-lieu/).
 
 Báo cáo có 7 trang: Threads · Facebook · Instagram · TikTok · Website · So sánh 4 nền tảng · Doanh thu & đơn hàng.
