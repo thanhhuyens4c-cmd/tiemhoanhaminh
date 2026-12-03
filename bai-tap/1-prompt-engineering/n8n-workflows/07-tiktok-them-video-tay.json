@@ -1,0 +1,112 @@
+{
+  "name": "Thêm video TikTok lên Góc video",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Thêm video lên Góc video",
+        "formDescription": "Dán link video TikTok (dạng https://www.tiktok.com/@hoanhaminh.htl/video/số).",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Link video",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Caption"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1f0c3d2-1111-4a11-9a11-000000000001",
+      "name": "Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "a1f0c3d2-2222-4a22-9a22-000000000002"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const url = ($json['Link video'] || '').trim();\nconst m = /\\/video\\/(\\d+)/.exec(url);\nif (!m) {\n  throw new Error('Link không đúng dạng .../video/số. Hãy dùng link đầy đủ từ thanh địa chỉ, không dùng link rút gọn vt.tiktok.com.');\n}\nconst caption = ($json['Caption'] || '').replace(/#\\S+/g, '').trim();\nreturn {\n  json: {\n    video_id: m[1],\n    url: url.split('?')[0],\n    caption,\n    posted_at: new Date().toISOString(),\n  },\n};"
+      },
+      "id": "a1f0c3d2-3333-4a33-9a33-000000000003",
+      "name": "Lấy mã video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://nkugwprxqdiarrivhubr.supabase.co/rest/v1/tiktok_videos?on_conflict=video_id",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "DAN_SERVICE_ROLE_KEY_VAO_DAY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer DAN_SERVICE_ROLE_KEY_VAO_DAY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=ignore-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ video_id: $json.video_id, url: $json.url, caption: $json.caption, posted_at: $json.posted_at }) }}",
+        "options": {}
+      },
+      "id": "a1f0c3d2-4444-4a44-9a44-000000000004",
+      "name": "Ghi vào Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Form": {
+      "main": [
+        [
+          {
+            "node": "Lấy mã video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lấy mã video": {
+      "main": [
+        [
+          {
+            "node": "Ghi vào Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

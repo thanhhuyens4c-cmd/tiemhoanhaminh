@@ -1,0 +1,254 @@
+{
+  "name": "Tự động lấy video TikTok + ảnh bìa (SEO)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 21
+            }
+          ]
+        }
+      },
+      "id": "c3f2e5d4-1111-4c11-8c11-000000000001",
+      "name": "Mỗi ngày 21h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/clockworks~tiktok-scraper/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer DAN_APIFY_TOKEN_VAO_DAY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"profiles\": [\"hoanhaminh.htl\"],\n  \"resultsPerPage\": 10,\n  \"profileScrapeSections\": [\"videos\"],\n  \"profileSorting\": \"latest\"\n}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "c3f2e5d4-2222-4c22-8c22-000000000002",
+      "name": "Apify lấy video kênh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const d = item.json;\n  const m = /\\/video\\/(\\d+)/.exec(d.webVideoUrl || '');\n  if (!m || seen.has(m[1])) continue;\n  seen.add(m[1]);\n  const vm = d.videoMeta || {};\n  const cover = vm.coverUrl || d['videoMeta.coverUrl'] || vm.originalCoverUrl || d['videoMeta.originalCoverUrl'] || '';\n  out.push({ json: {\n    video_id: m[1],\n    url: d.webVideoUrl.split('?')[0],\n    caption: (d.text || '').replace(/#\\S+/g, '').replace(/\\s+/g, ' ').trim(),\n    posted_at: d.createTimeISO || new Date().toISOString(),\n    cover,\n  } });\n}\nreturn out;"
+      },
+      "id": "c3f2e5d4-3333-4c33-8c33-000000000003",
+      "name": "Gom danh sách video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.cover }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "c3f2e5d4-4444-4c44-8c44-000000000004",
+      "name": "Tải ảnh bìa",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://nkugwprxqdiarrivhubr.supabase.co/storage/v1/object/video-covers/' + $('Gom danh sách video').item.json.video_id + '.jpg' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "DAN_SERVICE_ROLE_KEY_VAO_DAY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer DAN_SERVICE_ROLE_KEY_VAO_DAY"
+            },
+            {
+              "name": "x-upsert",
+              "value": "true"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {}
+      },
+      "id": "c3f2e5d4-5555-4c55-8c55-000000000005",
+      "name": "Lưu ảnh bìa vào Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const v = $('Gom danh sách video').item.json;\nconst row = { video_id: v.video_id, url: v.url, caption: v.caption, posted_at: v.posted_at };\nif ($json.Key) {\n  row.thumbnail_url = 'https://nkugwprxqdiarrivhubr.supabase.co/storage/v1/object/public/video-covers/' + v.video_id + '.jpg';\n}\nreturn { json: row };"
+      },
+      "id": "c3f2e5d4-6666-4c66-8c66-000000000006",
+      "name": "Ghép dòng dữ liệu",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://nkugwprxqdiarrivhubr.supabase.co/rest/v1/tiktok_videos?on_conflict=video_id",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "DAN_SERVICE_ROLE_KEY_VAO_DAY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer DAN_SERVICE_ROLE_KEY_VAO_DAY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "c3f2e5d4-7777-4c77-8c77-000000000007",
+      "name": "Ghi vào Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3
+    }
+  ],
+  "connections": {
+    "Mỗi ngày 21h": {
+      "main": [
+        [
+          {
+            "node": "Apify lấy video kênh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify lấy video kênh": {
+      "main": [
+        [
+          {
+            "node": "Gom danh sách video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gom danh sách video": {
+      "main": [
+        [
+          {
+            "node": "Tải ảnh bìa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tải ảnh bìa": {
+      "main": [
+        [
+          {
+            "node": "Lưu ảnh bìa vào Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lưu ảnh bìa vào Supabase": {
+      "main": [
+        [
+          {
+            "node": "Ghép dòng dữ liệu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ghép dòng dữ liệu": {
+      "main": [
+        [
+          {
+            "node": "Ghi vào Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,376 @@
+{
+  "name": "Blog – lõi viết bài từ nguồn (workflow con)",
+  "nodes": [
+    {
+      "id": "hnm-core-01",
+      "name": "Nhận đề bài",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "hnm-core-02",
+      "name": "Đề bài",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Chuẩn hóa đề bài nhận từ workflow gọi tới (form hoặc lịch 7h).\nconst i = $input.first().json;\nif (i.failReason) throw new Error(i.failReason);\nconst urls = Array.isArray(i.urls) ? i.urls : String(i.urls || '').split(/[\\s,]+/);\nreturn [{\n  json: {\n    keyword: String(i.keyword || '').trim(),\n    category: i.category || 'Ý nghĩa loài hoa',\n    imageKeyword: String(i.imageKeyword || '').trim(),\n    urls: urls.map(s => String(s).trim()).filter(Boolean)\n  }\n}];\n"
+      }
+    },
+    {
+      "id": "hnm-core-03",
+      "name": "Tách link nguồn",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Tách các link bài tham khảo (mỗi dòng một link), bỏ trùng, tối đa 6 link.\nconst urls = [...new Set(\n  $('Đề bài').first().json.urls.filter(s => /^https?:\\/\\/\\S+$/i.test(s))\n)].slice(0, 6);\n\nif (urls.length < 2) {\n  throw new Error('Cần ít nhất 2 link bài tham khảo (mỗi dòng một link) để tổng hợp, không chép lại một nguồn duy nhất.');\n}\nreturn urls.map(url => ({ json: { url } }));\n"
+      }
+    },
+    {
+      "id": "hnm-core-04",
+      "name": "Tải bài nguồn",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "vi-VN,vi;q=0.9"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "html"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "hnm-core-05",
+      "name": "Lọc nội dung chính",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Lấy phần nội dung chính của từng bài nguồn (bỏ menu, chân trang, script...).\nconst urls = $('Tách link nguồn').all().map(i => i.json.url);\n\n// Một số ký tự tiếng Việt hay gặp ở dạng mã HTML (vd \"ch&iacute;nh\").\nconst NAMED = { aacute: 'á', agrave: 'à', atilde: 'ã', acirc: 'â', eacute: 'é', egrave: 'è', ecirc: 'ê', iacute: 'í', igrave: 'ì',\n  oacute: 'ó', ograve: 'ò', otilde: 'õ', ocirc: 'ô', uacute: 'ú', ugrave: 'ù', yacute: 'ý', Aacute: 'Á', Agrave: 'À', Acirc: 'Â',\n  Eacute: 'É', Ecirc: 'Ê', Iacute: 'Í', Oacute: 'Ó', Ocirc: 'Ô', Uacute: 'Ú', Yacute: 'Ý', ndash: '–', mdash: '—', hellip: '…',\n  laquo: '«', raquo: '»', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’' };\nconst decode = s => s\n  .replace(/&([a-zA-Z]+);/g, (m, n) => NAMED[n] || m)\n  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\")\n  .replace(/&#(\\d+);/g, (m, n) => String.fromCodePoint(+n))\n  .replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16)));\nconst pick = (html, re) => { const m = html.match(re); return m ? decode(m[1]).trim() : ''; };\n\nconst sources = [];\nconst skipped = [];\n$input.all().forEach((item, i) => {\n  const url = urls[i];\n  const html = typeof item.json.html === 'string' ? item.json.html : '';\n  if (!html) { skipped.push(`${url} (không tải được)`); return; }\n\n  const title = pick(html, /<meta[^>]+property=[\"']og:title[\"'][^>]+content=[\"']([^\"']+)/i)\n             || pick(html, /<title[^>]*>([\\s\\S]*?)<\\/title>/i);\n  const site = ((url.match(/^https?:\\/\\/([^\\/?#]+)/i) || [])[1] || '').replace(/^www\\./, '').toLowerCase();\n\n  let body = html\n    .replace(/<!--[\\s\\S]*?-->/g, ' ')\n    .replace(/<(script|style|noscript|svg|iframe|form|nav|header|footer|aside|button|select)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  const main = body.match(/<article\\b[\\s\\S]*?<\\/article>/i)\n            || body.match(/<main\\b[\\s\\S]*?<\\/main>/i)\n            || body.match(/<body\\b[\\s\\S]*<\\/body>/i);\n  if (main) body = main[0];\n\n  let text = body\n    .replace(/<h([1-4])[^>]*>/gi, (m, l) => '\\n' + '#'.repeat(+l) + ' ')\n    .replace(/<li[^>]*>/gi, '\\n- ')\n    .replace(/<\\/(h[1-6]|p|li|div|section|tr|blockquote)>/gi, '\\n')\n    .replace(/<br\\s*\\/?>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ');\n  text = decode(text)\n    .split('\\n').map(l => l.replace(/\\s+/g, ' ').trim()).filter(l => l.length > 1)\n    .join('\\n');\n\n  if (text.length < 400) { skipped.push(`${url} (quá ít chữ, có thể trang tải nội dung bằng JavaScript)`); return; }\n  sources.push({ number: sources.length + 1, url, site, title, text: text.slice(0, 8000) });\n});\n\nif (sources.length < 2) {\n  throw new Error(`Chỉ đọc được ${sources.length} bài nguồn, cần ít nhất 2. Bỏ qua: ${skipped.join('; ')}. Hãy thay link khác.`);\n}\nreturn [{ json: { sources, skipped } }];\n"
+      }
+    },
+    {
+      "id": "hnm-core-06",
+      "name": "Lấy sản phẩm của shop",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "url": "https://nkugwprxqdiarrivhubr.supabase.co/rest/v1/products",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,name,slug,type_name,image_url"
+            },
+            {
+              "name": "is_active",
+              "value": "eq.true"
+            },
+            {
+              "name": "image_url",
+              "value": "like.http*"
+            },
+            {
+              "name": "limit",
+              "value": "60"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "sb_publishable_NJgA_RPQovMXZp1H7dLvdA_zZonsPdF"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "hnm-core-07",
+      "name": "Tìm ảnh Wikimedia Commons",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "url": "https://commons.wikimedia.org/w/api.php",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "action",
+              "value": "query"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "generator",
+              "value": "search"
+            },
+            {
+              "name": "gsrnamespace",
+              "value": "6"
+            },
+            {
+              "name": "gsrlimit",
+              "value": "15"
+            },
+            {
+              "name": "gsrsearch",
+              "value": "={{ 'filetype:bitmap ' + ($('Đề bài').first().json.imageKeyword || $('Đề bài').first().json.keyword) }}"
+            },
+            {
+              "name": "prop",
+              "value": "imageinfo"
+            },
+            {
+              "name": "iiprop",
+              "value": "url|mime|size|extmetadata"
+            },
+            {
+              "name": "iiurlwidth",
+              "value": "1200"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-blog-workflow/1.0"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "hnm-core-08",
+      "name": "Chuẩn bị dữ liệu cho AI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Gom bài nguồn + ảnh thật (ảnh sản phẩm của tiệm, ảnh Wikimedia Commons có giấy phép tự do)\n// rồi soạn yêu cầu gửi Claude. Claude chỉ được dùng những gì có trong đây.\nconst { keyword, category } = $('Đề bài').first().json;\nconst { sources } = $('Lọc nội dung chính').first().json;\n\nconst products = $('Lấy sản phẩm của shop').all()\n  .map(i => i.json)\n  .filter(p => p && p.id && /^https?:\\/\\//.test(p.image_url || ''));\n\nconst strip = s => String(s || '').replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim();\nconst OK_LICENSE = /^(cc0|public domain|pd\\b|cc[ -]by(-sa)?\\b)/i;\n\nconst images = [];\nproducts.slice(0, 40).forEach((p, i) => images.push({\n  id: 'P' + (i + 1),\n  kind: 'product',\n  url: p.image_url,\n  about: `Ảnh thật sản phẩm của tiệm: ${p.name}${p.type_name ? ' – ' + p.type_name : ''}`,\n  productId: String(p.id),\n  credit: 'Ảnh: Hoa Nhà Mình',\n  creditUrl: ''\n}));\n\nconst wiki = $('Tìm ảnh Wikimedia Commons').first().json || {};\nconst pages = Object.values((wiki.query && wiki.query.pages) || {});\nlet w = 0;\npages.forEach(pg => {\n  const ii = (pg.imageinfo || [])[0];\n  if (!ii) return;\n  const md = ii.extmetadata || {};\n  const lic = strip(md.LicenseShortName && md.LicenseShortName.value);\n  if (!OK_LICENSE.test(lic)) return;\n  if (!/image\\/(jpeg|png|webp)/.test(ii.mime || '')) return;\n  if ((ii.width || 0) < 800) return;\n  // Chỉ lấy ảnh chụp: bỏ tranh vẽ, tranh in, ảnh minh họa, ảnh do AI tạo.\n  const meta = `${pg.title} ${strip(md.Categories && md.Categories.value)} ${strip(md.ObjectName && md.ObjectName.value)}`;\n  if (/paint|drawing|illustration|artwork|engraving|lithograph|watercolou?r|sketch|museum|\\bMET\\b|monet|van gogh|AI[- ]generated|midjourney|stable diffusion|dall-?e/i.test(meta)) return;\n  const artist = strip(md.Artist && md.Artist.value) || 'Không rõ tác giả';\n  w += 1;\n  images.push({\n    id: 'W' + w,\n    kind: 'wikimedia',\n    url: ii.thumburl || ii.url,\n    about: 'Ảnh chụp thật trên Wikimedia Commons: ' +\n      strip((md.ImageDescription && md.ImageDescription.value) || pg.title).slice(0, 200),\n    credit: `Ảnh: ${artist} / ${lic}, Wikimedia Commons`,\n    creditUrl: ii.descriptionurl || ''\n  });\n});\n\nconst system = `Bạn là biên tập viên nội dung SEO cho Hoa Nhà Mình, một tiệm hoa tươi tại Việt Nam. Nhiệm vụ: viết MỘT bài blog tiếng Việt mới theo chủ đề được giao, CHỈ dựa trên các bài nguồn trong thẻ <sources>.\n\nQuy tắc bắt buộc về nội dung:\n1. Mọi thông tin (sự kiện, ý nghĩa, truyền thuyết, cách chăm sóc, số liệu, mốc thời gian, tên khoa học) phải có trong ít nhất một bài nguồn. Không thêm kiến thức ngoài nguồn, không tự suy ra số liệu, không bịa trích dẫn, lời khách hàng, chuyên gia hay trải nghiệm của tiệm.\n2. Viết lại hoàn toàn bằng lời của bạn: tổng hợp và sắp xếp lại ý từ nhiều nguồn. Không chép câu nào, không dùng chuỗi quá 8 từ liên tiếp giống nguồn (trừ tên riêng, tên khoa học).\n3. Khi các nguồn mâu thuẫn, nêu cả hai cách hiểu hoặc bỏ thông tin đó.\n4. Không nhắc tên, thương hiệu, giá hay khuyến mãi của các trang nguồn. Không chèn link ra ngoài website.\n5. Nếu các nguồn không đủ để viết bài ít nhất 700 từ đúng chủ đề, đặt enough_sources = false, ghi lý do vào reason_if_not_enough và để các trường khác rỗng.\n6. Ghi mỗi ý chính của bài vào claims, kèm số thứ tự bài nguồn chứa ý đó.\n\nChuẩn SEO:\n- title: 50–60 ký tự, chứa từ khóa chính một cách tự nhiên.\n- meta_description: 140–160 ký tự, chứa từ khóa chính, nói rõ người đọc nhận được gì.\n- slug: chữ thường không dấu, nối bằng gạch ngang, tối đa 8 từ, chứa từ khóa chính.\n- excerpt: 1–2 câu, tối đa 200 ký tự.\n- content_html: 900–1500 từ. Chỉ dùng các thẻ <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <a>. Không dùng <h1>, không dùng <img>. Câu đầu tiên chứa từ khóa chính. Có 4–7 thẻ <h2> (có thể kèm <h3>), khoảng một phần ba tiêu đề chứa từ khóa hoặc biến thể gần. Mỗi đoạn 2–4 câu. Không viết phần Câu hỏi thường gặp trong content_html (để vào faq).\n- Ảnh: chỉ chọn từ danh sách trong <images>. Chèn 1–3 ảnh, mỗi ảnh là một dòng riêng dạng [[IMG:mã|mô tả alt tiếng Việt ngắn]] đặt giữa các đoạn, chỉ khi ảnh đúng nội dung đoạn đó. cover_image_id là mã ảnh đúng chủ đề nhất (ưu tiên ảnh mã P nếu đúng loài hoa), hoặc \"\" nếu không ảnh nào phù hợp.\n- Liên kết nội bộ: thêm 1–3 link tới sản phẩm trong <products> bằng <a href=\"chi-tiet-san-pham.html?id=ID\">tên sản phẩm</a>, chỉ khi thật sự liên quan, và ghi các ID đó vào related_product_ids.\n- Kết bài: một đoạn ngắn mời người đọc xem các mẫu hoa của Hoa Nhà Mình, không hứa hẹn điều nguồn không nói.\n- faq: 3–5 câu hỏi người đọc hay tìm trên Google về chủ đề, mỗi câu trả lời 1–3 câu, chỉ dựa trên nguồn.\n\nGiọng văn: ấm áp, gần gũi, rõ ràng. Tránh câu sáo rỗng và tránh nhồi từ khóa.`;\n\nconst sourceBlock = sources.map(s =>\n  `<source number=\"${s.number}\" site=\"${s.site}\" title=\"${s.title.replace(/\"/g, \"'\")}\">\\n${s.text}\\n</source>`\n).join('\\n');\nconst imageBlock = images.length\n  ? images.map(im => `${im.id} | ${im.about}`).join('\\n')\n  : '(không có ảnh)';\nconst productBlock = products.length\n  ? products.slice(0, 40).map(p => `${p.id} | ${p.name} | ${p.type_name || ''}`).join('\\n')\n  : '(không có sản phẩm)';\n\nconst user = `Từ khóa chính: ${keyword}\nChuyên mục: ${category}\n\n<sources>\n${sourceBlock}\n</sources>\n\n<images>\n${imageBlock}\n</images>\n\n<products>\n${productBlock}\n</products>\n\nViết bài theo đúng các quy tắc.`;\n\nconst schema = {\n  type: 'object',\n  additionalProperties: false,\n  required: ['enough_sources', 'reason_if_not_enough', 'title', 'meta_description', 'slug', 'excerpt',\n             'content_html', 'cover_image_id', 'related_product_ids', 'faq', 'claims'],\n  properties: {\n    enough_sources: { type: 'boolean' },\n    reason_if_not_enough: { type: 'string' },\n    title: { type: 'string' },\n    meta_description: { type: 'string' },\n    slug: { type: 'string' },\n    excerpt: { type: 'string' },\n    content_html: { type: 'string' },\n    cover_image_id: { type: 'string' },\n    related_product_ids: { type: 'array', items: { type: 'string' } },\n    faq: {\n      type: 'array',\n      items: {\n        type: 'object', additionalProperties: false, required: ['question', 'answer'],\n        properties: { question: { type: 'string' }, answer: { type: 'string' } }\n      }\n    },\n    claims: {\n      type: 'array',\n      items: {\n        type: 'object', additionalProperties: false, required: ['claim', 'source_numbers'],\n        properties: { claim: { type: 'string' }, source_numbers: { type: 'array', items: { type: 'integer' } } }\n      }\n    }\n  }\n};\n\n// Gemini: bỏ \"additionalProperties\" (không cần cho JSON trả về) để schema gọn, tương thích.\nconst clean = o => Array.isArray(o) ? o.map(clean) : (o && typeof o === 'object')\n  ? Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'additionalProperties').map(([k, v]) => [k, clean(v)]))\n  : o;\n\nconst model = 'gemini-3.5-flash';\nconst body = {\n  systemInstruction: { parts: [{ text: system }] },\n  contents: [{ role: 'user', parts: [{ text: user }] }],\n  generationConfig: {\n    responseMimeType: 'application/json',\n    responseJsonSchema: clean(schema),\n    maxOutputTokens: 32000,\n    temperature: 0.6\n  }\n};\n\nreturn [{ json: { keyword, category, sources, images, products, model, body } }];\n"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "hnm-core-09",
+      "name": "Gemini viết bài",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $json.model + ':generateContent' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "0WryDaADfvwF7d03",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "id": "hnm-core-10",
+      "name": "Kiểm tra & dựng bài",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Kiểm tra kết quả của Claude, chỉ giữ ảnh/link có thật, đo mức trùng chữ với nguồn,\n// rồi dựng bài theo đúng cấu trúc bảng blogs của website.\nconst prep = $('Chuẩn bị dữ liệu cho AI').first().json;\nconst res = $input.first().json;\n\nif (res.error) throw new Error('Gemini API báo lỗi: ' + (res.error.description || res.error.message || JSON.stringify(res.error)).slice(0, 400));\nif (res.promptFeedback && res.promptFeedback.blockReason) throw new Error('Gemini chặn yêu cầu: ' + res.promptFeedback.blockReason);\nconst cand = (res.candidates || [])[0] || {};\nif (cand.finishReason === 'MAX_TOKENS') throw new Error('Bài bị cắt vì quá dài. Hãy chạy lại.');\nif (cand.finishReason === 'RECITATION') throw new Error('Gemini dừng vì nội dung lặp lại nguyên văn nguồn. Hãy đổi nguồn tham khảo.');\nif (cand.finishReason && cand.finishReason !== 'STOP') throw new Error('Gemini dừng bất thường: ' + cand.finishReason);\nconst text = ((cand.content || {}).parts || []).filter(p => !p.thought && p.text).map(p => p.text).join('');\nif (!text) throw new Error('Không nhận được nội dung từ Gemini.');\nconst out = JSON.parse(text.replace(/^```(?:json)?\\s*|\\s*```$/g, ''));\n\nif (!out.enough_sources) {\n  return [{ json: { ok: false, reason: out.reason_if_not_enough || 'Các bài nguồn không đủ thông tin cho chủ đề này.' } }];\n}\n\nconst esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst imgById = Object.fromEntries(prep.images.map(im => [im.id, im]));\nconst productIds = new Set(prep.products.map(p => String(p.id)));\n\n// 1. Làm sạch HTML: bỏ script/iframe/img tự chèn, thuộc tính on*, đổi h1 thành h2.\nlet html = String(out.content_html || '')\n  .replace(/<(script|style|iframe|object|embed)\\b[\\s\\S]*?<\\/\\1>/gi, '')\n  .replace(/<img\\b[^>]*>/gi, '')\n  .replace(/\\son\\w+\\s*=\\s*(\"[^\"]*\"|'[^']*')/gi, '')\n  .replace(/<(\\/?)h1\\b/gi, '<$1h2');\n\n// 2. Chỉ giữ link nội bộ tới sản phẩm có thật; link khác chỉ giữ chữ.\nhtml = html.replace(/<a\\b[^>]*href=[\"']([^\"']*)[\"'][^>]*>([\\s\\S]*?)<\\/a>/gi, (m, href, inner) => {\n  const mm = href.match(/^chi-tiet-san-pham\\.html\\?id=([^&\"']+)$/);\n  return mm && productIds.has(decodeURIComponent(mm[1])) ? `<a href=\"${href}\">${inner}</a>` : inner;\n});\n\n// 3. Thay [[IMG:mã|alt]] bằng ảnh thật kèm ghi công tác giả (bắt buộc với giấy phép CC).\nconst used = [];\nhtml = html.replace(/(?:<p>\\s*)?\\[\\[IMG:([A-Z]\\d+)\\|([^\\]]*)\\]\\](?:\\s*<\\/p>)?/g, (m, id, alt) => {\n  const im = imgById[id];\n  if (!im || used.includes(id)) return '';\n  used.push(id);\n  const credit = im.creditUrl\n    ? `<a href=\"${esc(im.creditUrl)}\" target=\"_blank\" rel=\"nofollow noopener\">${esc(im.credit)}</a>`\n    : esc(im.credit);\n  return `<figure><img src=\"${esc(im.url)}\" alt=\"${esc(alt.trim() || out.title)}\" loading=\"lazy\" decoding=\"async\"><figcaption>${credit}</figcaption></figure>`;\n});\nhtml = html.replace(/\\[\\[IMG:[^\\]]*\\]\\]/g, '');\n\nconst faq = (out.faq || []).filter(f => f.question && f.answer);\nif (faq.length) {\n  html += '\\n<h2>Câu hỏi thường gặp</h2>\\n' +\n    faq.map(f => `<h3>${esc(f.question)}</h3>\\n<p>${esc(f.answer)}</p>`).join('\\n');\n}\n\n// Trang bai-viet.html không có CSS cho nội dung bài, nên gắn style trực tiếp vào từng thẻ.\nconst STYLE = {\n  h2: 'font-size:1.375rem;font-weight:700;color:#211A18;margin:2rem 0 .5rem;line-height:1.35',\n  h3: 'font-size:1.125rem;font-weight:600;color:#211A18;margin:1.5rem 0 .25rem;line-height:1.4',\n  ul: 'list-style:disc;padding-left:1.5rem',\n  ol: 'list-style:decimal;padding-left:1.5rem',\n  li: 'margin:.25rem 0',\n  figure: 'margin:1.5rem 0',\n  img: 'width:100%;height:auto;border-radius:12px',\n  figcaption: 'font-size:12px;color:#857B76;text-align:center;margin-top:.5rem'\n};\nhtml = html\n  .replace(/<(h2|h3|ul|ol|li|figure|figcaption)(\\s[^>]*)?>/gi, (m, t) => `<${t.toLowerCase()} style=\"${STYLE[t.toLowerCase()]}\">`)\n  .replace(/<img (?![^>]*style=)/gi, `<img style=\"${STYLE.img}\" `);\n\n// 4. Đo mức trùng chữ: tỷ lệ cụm 8 từ liên tiếp của bài mới có y hệt trong nguồn.\nconst words = s => String(s).toLowerCase().replace(/<[^>]+>/g, ' ').replace(/[^\\p{L}\\p{N}\\s]/gu, ' ').split(/\\s+/).filter(Boolean);\nconst N = 8;\nconst shingles = ws => { const r = []; for (let i = 0; i + N <= ws.length; i++) r.push(ws.slice(i, i + N).join(' ')); return r; };\nconst srcSet = new Set();\nprep.sources.forEach(s => shingles(words(s.text)).forEach(x => srcSet.add(x)));\nconst artWords = words(out.content_html);\nconst artSh = shingles(artWords);\nconst copied = artSh.filter(x => srcSet.has(x));\nconst copyRate = artSh.length ? copied.length / artSh.length : 0;\n\n// 5. Dựng bài.\nconst vnSlug = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')\n  .replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);\nconst slug = vnSlug(out.slug || out.title);\nconst CAT = { 'Hoa & Cảm xúc': 'emotion', 'Câu chuyện Hoa Nhà Mình': 'story', 'Cẩm nang chăm hoa': 'care', 'Ý nghĩa loài hoa': 'meaning' };\nconst wordCount = words(html).length;\nconst cover = imgById[out.cover_image_id] || imgById[used[0]] || prep.images.find(i => i.kind === 'product');\nconst date = new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });\n\nconst post = {\n  id: slug,\n  title: out.title,\n  slug,\n  category: prep.category,\n  categorySlug: CAT[prep.category] || 'emotion',\n  date,\n  author: 'Hoa Nhà Mình',\n  readTime: `${Math.max(3, Math.ceil(wordCount / 200))} phút đọc`,\n  image: cover ? cover.url : 'assets/images/blog-featured.jpg',\n  excerpt: out.excerpt,\n  content: html,\n  relatedProducts: (out.related_product_ids || []).filter(id => productIds.has(String(id))),\n  metaDescription: out.meta_description,\n  focusKeyword: prep.keyword,\n  faq,\n  sources: prep.sources.map(s => ({ url: s.url, title: s.title })),\n  imageCredits: used.map(id => ({ url: imgById[id].url, credit: imgById[id].credit, source: imgById[id].creditUrl })),\n  generatedBy: 'n8n',\n  createdAt: new Date().toISOString()\n};\n\n// 6. Cảnh báo SEO / chất lượng cho người duyệt.\nconst warnings = [];\nconst kw = prep.keyword.toLowerCase();\nif (copyRate > 0.05) warnings.push(`Trùng chữ với nguồn ${(copyRate * 100).toFixed(1)}% (nên dưới 5%). Nên chạy lại hoặc sửa tay trước khi đăng.`);\nif (post.title.length < 40 || post.title.length > 65) warnings.push(`Tiêu đề dài ${post.title.length} ký tự (nên 50–60).`);\nif ((post.metaDescription || '').length < 120 || post.metaDescription.length > 165) warnings.push(`Meta description dài ${post.metaDescription.length} ký tự (nên 140–160).`);\nif (!post.title.toLowerCase().includes(kw)) warnings.push('Tiêu đề không chứa nguyên văn từ khóa chính.');\nif (wordCount < 700) warnings.push(`Bài chỉ có ${wordCount} từ (nên từ 900).`);\nif (!used.length) warnings.push('Bài chưa có ảnh minh họa phù hợp.');\nif (!cover) warnings.push('Không có ảnh bìa, đang dùng ảnh mặc định.');\n\nconst claimsHtml = (out.claims || []).map(c =>\n  `<li>${esc(c.claim)} <em>(nguồn ${(c.source_numbers || []).join(', ')})</em></li>`).join('');\nconst sourcesHtml = prep.sources.map(s => `<li>[${s.number}] ${esc(s.title)} – ${esc(s.url)}</li>`).join('');\nconst previewHtml = `\n<div style=\"text-align:left\">\n<p><strong>Tiêu đề (${post.title.length} ký tự):</strong> ${esc(post.title)}</p>\n<p><strong>Meta description (${post.metaDescription.length} ký tự):</strong> ${esc(post.metaDescription)}</p>\n<p><strong>Đường dẫn:</strong> bai-viet.html?id=${esc(post.id)}</p>\n<p><strong>Số từ:</strong> ${wordCount} · <strong>Trùng chữ với nguồn:</strong> ${(copyRate * 100).toFixed(1)}%</p>\n${warnings.length ? `<p><strong>Cần xem lại:</strong></p><ul>${warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '<p><strong>Không có cảnh báo.</strong></p>'}\n<p><strong>Ảnh bìa:</strong></p>\n${cover ? `<img src=\"${esc(cover.url)}\" alt=\"\" style=\"max-width:100%;border-radius:8px\">` : '<p>(ảnh mặc định)</p>'}\n<hr>\n<h2>${esc(post.title)}</h2>\n${html}\n<hr>\n<p><strong>Đối chiếu từng ý với nguồn:</strong></p><ul>${claimsHtml}</ul>\n<p><strong>Bài nguồn:</strong></p><ul>${sourcesHtml}</ul>\n</div>`;\n\nreturn [{\n  json: {\n    ok: true,\n    post,\n    row: { id: post.id, data: post, sort_order: -Math.floor(Date.now() / 1000), updated_at: post.createdAt },\n    previewHtml,\n    postUrl: `https://tiemhoanhaminh.vercel.app/bai-viet.html?id=${encodeURIComponent(post.id)}`,\n    copyRate,\n    wordCount,\n    warnings\n  }\n}];\n"
+      }
+    }
+  ],
+  "connections": {
+    "Nhận đề bài": {
+      "main": [
+        [
+          {
+            "node": "Đề bài",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đề bài": {
+      "main": [
+        [
+          {
+            "node": "Tách link nguồn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tách link nguồn": {
+      "main": [
+        [
+          {
+            "node": "Tải bài nguồn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tải bài nguồn": {
+      "main": [
+        [
+          {
+            "node": "Lọc nội dung chính",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lọc nội dung chính": {
+      "main": [
+        [
+          {
+            "node": "Lấy sản phẩm của shop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lấy sản phẩm của shop": {
+      "main": [
+        [
+          {
+            "node": "Tìm ảnh Wikimedia Commons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tìm ảnh Wikimedia Commons": {
+      "main": [
+        [
+          {
+            "node": "Chuẩn bị dữ liệu cho AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chuẩn bị dữ liệu cho AI": {
+      "main": [
+        [
+          {
+            "node": "Gemini viết bài",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini viết bài": {
+      "main": [
+        [
+          {
+            "node": "Kiểm tra & dựng bài",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "id": "hnmBlogCoreWf001"
+}
