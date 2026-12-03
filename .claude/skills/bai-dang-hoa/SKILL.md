@@ -1,6 +1,6 @@
 ---
 name: bai-dang-hoa
-description: Viết bài đăng Facebook, caption và kịch bản video TikTok/Reels cho Hoa Nhà Mình về mẫu hoa, hậu trường cắm hoa, ý nghĩa loài hoa, dịp lễ. Dùng khi chủ tiệm nói "viết bài Facebook", "caption", "đăng gì hôm nay", "kịch bản TikTok", "video làm hoa", "chỉnh prompt bài tự đăng". Cũng dùng khi chỉnh giọng viết của bài tự đăng (api/fb-autopost.js, n8n/fb-autopost-workflow.json).
+description: Viết bài đăng Facebook, caption và kịch bản video TikTok/Reels cho Hoa Nhà Mình về mẫu hoa, hậu trường cắm hoa, ý nghĩa loài hoa, dịp lễ. Dùng khi chủ tiệm nói "viết bài Facebook", "caption", "đăng gì hôm nay", "kịch bản TikTok", "video làm hoa", "chỉnh prompt bài tự đăng". Cũng dùng khi chỉnh giọng viết của bài tự đăng (api/fb-autopost.js, n8n-workflows/1_hoanhaminh_ai_dang_bai_facebook.json).
 ---
 
 # Bài đăng mạng xã hội cho tiệm hoa
